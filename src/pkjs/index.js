@@ -101,7 +101,7 @@ function sendConfig() {
   var msg = {};
   // The watch only checks whether a source is configured; send the effective URL.
   msg[K.NS_URL]          = bgBaseUrl()           || '';
-  msg[K.NS_TOKEN]        = isOpenMinipump() ? '' : (config.nsToken || '');
+  msg[K.NS_TOKEN]        = (isOpenMinipump() || isPlugin()) ? '' : (config.nsToken || '');
   msg[K.NS_UNITS]        = parseInt(config.nsUnits)     || 0;
   // Thresholds are entered in the display unit but always sent as mg/dL,
   // because the watch compares against the raw sgv (CGM_SGV, mg/dL).
@@ -177,7 +177,10 @@ function isOpenMinipump() {
   return config.bgSource === 'openminipump' || config.bgSource === 'ipumpmini';
 }
 
+function isPlugin() { return config.bgSource === 'plugin'; }
+
 function bgBaseUrl() {
+  if (isPlugin()) return 'plugin';   // the watch only checks that a source is set
   if (isOpenMinipump()) return config.ompUrl || configDefaults.ompUrl;
   return config.nsUrl;
 }
@@ -188,7 +191,7 @@ var cgm = require('./cgm')({
   name: 'casiocgm',
   settings: function() {
     return {
-      source: isOpenMinipump() ? 'ipumpmini' : 'nightscout',
+      source: isPlugin() ? 'plugin' : isOpenMinipump() ? 'ipumpmini' : 'nightscout',
       nsUrl: config.nsUrl, nsToken: config.nsToken,
       ompUrl: config.ompUrl || configDefaults.ompUrl, ompFallback: config.ompFallback,
       sensorMin: parseInt(config.bgFetchIntervalMin || configDefaults.bgFetchIntervalMin, 10),
@@ -319,7 +322,7 @@ Pebble.addEventListener('showConfiguration', function() {
   // Config travels in the URL fragment: the token never reaches the server
   var baseUrl = 'https://sgitaize.github.io/casiocgm/config/';
   var stored  = localStorage.getItem('casiocgm_config') || '{}';
-  var url     = baseUrl + '#config=' + encodeURIComponent(stored);
+  var url     = baseUrl + '#config=' + encodeURIComponent(stored) + '&plugins=1';
   Pebble.openURL(url);
 });
 

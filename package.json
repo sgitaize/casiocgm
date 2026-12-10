@@ -1,7 +1,7 @@
 {
   "name": "casiocgm",
   "author": "simon",
-  "version": "2.5.1",
+  "version": "2.6.0",
   "keywords": [
     "pebble-app"
   ],
@@ -112,6 +112,21 @@
       "CGM_SOURCE",
       "OMP_NEXT",
       "OMP_INTERVAL"
+    ],
+    "usesPermissions": [
+      {
+        "name": "Internet",
+        "reason": "To read your glucose values from Nightscout and the weather",
+        "required": true
+      },
+      {
+        "name": "LocalNetwork",
+        "reason": "To read glucose values from the iPump-mini app on this phone"
+      },
+      {
+        "name": "Location",
+        "reason": "For the weather at your location"
+      }
     ]
   }
 }
