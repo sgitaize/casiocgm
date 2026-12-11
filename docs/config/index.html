@@ -239,7 +239,9 @@
         <select id="bgSource" onchange="updateSourceFields()">
           <option value="nightscout">Nightscout</option>
           <option value="ipumpmini" data-en="iPump-mini (local, this iPhone)" data-de="iPump-mini (lokal, dieses iPhone)">iPump-mini (local, this iPhone)</option>
+          <option value="plugin" id="pluginOption" hidden data-en="CGM plugin (Pebble app 2.0+)" data-de="CGM-Plugin (Pebble-App 2.0+)">CGM plugin (Pebble app 2.0+)</option>
         </select>
+        <p class="hint" id="pluginHint" style="display:none" data-en="Reads health/glucose from an installed Pebble plugin, e.g. the CGM plugin from the Pebble store. Set up Nightscout or iPump-mini once in the plugin; every plugin-ready watch face then shows your glucose." data-de="Liest health/glucose aus einem installierten Pebble-Plugin, z. B. dem CGM-Plugin aus dem Pebble-Store. Nightscout oder iPump-mini einmal im Plugin einrichten – dann zeigt jedes Plugin-fähige Watchface deinen Wert.">Reads health/glucose from an installed Pebble plugin.</p>
         <p class="hint" data-en="Nightscout (default) or iPump-mini: reads a MiniMed 780G directly on the iPhone, no internet needed (github.com/sgitaize/iPump-mini)." data-de="Nightscout (Standard) oder iPump-mini: liest eine MiniMed 780G direkt auf dem iPhone aus, ohne Internet (github.com/sgitaize/iPump-mini).">Nightscout (default) or iPump-mini.</p>
       </div>
       <div id="ompFields" style="display:none">
@@ -959,8 +961,10 @@ function closeWith(payload) {
 
 function updateSourceFields() {
   var omp = document.getElementById('bgSource').value === 'ipumpmini';
+  var plugin = document.getElementById('bgSource').value === 'plugin';
   var fallback = document.getElementById('ompFallback').value === '1';
-  document.getElementById('nsFields').style.display = (!omp || fallback) ? '' : 'none';
+  document.getElementById('nsFields').style.display = ((!omp || fallback) && !plugin) ? '' : 'none';
+  document.getElementById('pluginHint').style.display = plugin ? '' : 'none';
   document.getElementById('ompFields').style.display = omp ? '' : 'none';
 }
 
@@ -974,7 +978,10 @@ function loadConfig() {
       var el = document.getElementById(id);
       if (el && v !== undefined && v !== null) el.value = v;
     }
-    setVal('bgSource',      (cfg.bgSource === 'openminipump' || cfg.bgSource === 'ipumpmini') ? 'ipumpmini' : 'nightscout');
+    // The plugin source exists from 2.6.0 on (the app passes plugins=1); older versions never see it.
+    if (urlParam('plugins') === '1') document.getElementById('pluginOption').hidden = false;
+    setVal('bgSource',      (cfg.bgSource === 'openminipump' || cfg.bgSource === 'ipumpmini') ? 'ipumpmini' :
+                            (cfg.bgSource === 'plugin' && urlParam('plugins') === '1') ? 'plugin' : 'nightscout');
     setVal('ompUrl',        cfg.ompUrl || 'http://127.0.0.1:17580');
     setVal('ompFallback',   cfg.ompFallback ? '1' : '0');
     updateSourceFields();
