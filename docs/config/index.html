@@ -346,7 +346,9 @@
           <option value="3" data-en="Weather Temperature" data-de="Temperatur">Weather Temperature</option>
           <option value="4" data-en="Battery %"           data-de="Akku %">Battery %</option>
           <option value="5" data-en="Alternate Date"      data-de="Alternatives Datum">Alternate Date</option>
+          <option value="6" class="pluginValue" hidden data-en="Plugin value …" data-de="Plugin-Wert …">Plugin value …</option>
         </select>
+        <div id="complicationField" style="display:none"></div>
         <p class="hint" data-en="Shake the watch to cycle complications for 5 s." data-de="Uhr schütteln, um Komplikationen 5 Sek. lang durchzublättern.">Shake watch to cycle through all complications for 5 seconds.</p>
       </div>
       <div class="field">
@@ -358,7 +360,9 @@
           <option value="3" data-en="Battery %"           data-de="Akku %">Battery %</option>
           <option value="4" data-en="Weather Temp"        data-de="Temperatur">Weather Temp</option>
           <option value="5" data-en="None (keep complication)" data-de="Keine (Komplikation bleibt)">None (keep complication)</option>
+          <option value="7" class="pluginValue" hidden data-en="Plugin value …" data-de="Plugin-Wert …">Plugin value …</option>
         </select>
+        <div id="shake2ndField" style="display:none"></div>
       </div>
       <div class="field">
         <label data-en="Shake – date area" data-de="Schütteln – Datumsfeld">Shake – date area</label>
@@ -370,7 +374,9 @@
           <option value="2" data-en="Heart Rate"       data-de="Herzrate">Heart Rate</option>
           <option value="3" data-en="Battery %"        data-de="Akku %">Battery %</option>
           <option value="4" data-en="Weather Temp"     data-de="Temperatur">Weather Temp</option>
+          <option value="7" class="pluginValue" hidden data-en="Plugin value …" data-de="Plugin-Wert …">Plugin value …</option>
         </select>
+        <div id="shakeDateField" style="display:none"></div>
         <p class="hint" data-en="Example: 2nd row &quot;None&quot; keeps the CGM value in the complication, the date area shows the delta." data-de="Beispiel: 2. Zeile „Keine“ lässt den CGM-Wert in der Komplikation, das Datumsfeld zeigt das Delta.">Example: 2nd row "None" keeps the CGM value, the date area shows the delta.</p>
       </div>
       <div class="field">
@@ -652,6 +658,7 @@
 
 </div><!-- /container -->
 
+<script src="plugin-fields.js"></script>
 <script>
 // ── i18n ──────────────────────────────────────────────────────────────────
 var lang = 'en';
@@ -664,6 +671,7 @@ function toggleLang() {
   document.querySelectorAll('option[data-en]').forEach(function(el) {
     el.textContent = el.getAttribute('data-' + lang);
   });
+  fieldSlots.forEach(function(s) { if (s.picker) s.picker.lang(lang); });
 }
 
 // ── Section toggle ─────────────────────────────────────────────────────────
@@ -837,6 +845,7 @@ function drawPreview() {
     case 3:  compStr = '21 C';   cgmSlot = false; break;
     case 4:  compStr = '75%';    cgmSlot = false; break;
     case 5:  compStr = dateStr;  cgmSlot = false; break;
+    case 6:  compStr = 'PLUG';   cgmSlot = false; break;
     default: compStr = cgmVal;   cgmSlot = true;  break;
   }
 
@@ -968,6 +977,28 @@ function updateSourceFields() {
   document.getElementById('ompFields').style.display = omp ? '' : 'none';
 }
 
+// ── Plugin values (pebble-cgm web/plugin-fields.js) ────────────────────────
+// Order of cfg.pluginFields; the option appears from 2.9.0 on (the app passes sources=…)
+var fieldSlots = [{ id: 'complication', value: '6' }, { id: 'shake2nd', value: '7' }, { id: 'shakeDate', value: '7' }];
+function updatePluginFields() {
+  fieldSlots.forEach(function(s) {
+    document.getElementById(s.id + 'Field').style.display =
+      s.picker && document.getElementById(s.id).value === s.value ? '' : 'none';
+  });
+}
+function initPluginFields(cfg) {
+  var raw = urlParam('sources'), sources;
+  if (raw === null) return;
+  try { sources = JSON.parse(raw); } catch (e) { sources = []; }
+  document.querySelectorAll('.pluginValue').forEach(function(o) { o.hidden = false; });
+  fieldSlots.forEach(function(s, i) {
+    s.picker = PluginFields.create(document.getElementById(s.id + 'Field'), sources, { lang: lang });
+    s.picker.set((cfg.pluginFields || [])[i]);
+    document.getElementById(s.id).addEventListener('change', updatePluginFields);
+  });
+  updatePluginFields();
+}
+
 function loadConfig() {
   var raw = urlParam('config');
   if (!raw) return;
@@ -1004,6 +1035,7 @@ function loadConfig() {
     setVal('firstWeekday',  cfg.firstWeekday);
     setVal('shake2nd',      cfg.shake2nd);
     setVal('shakeDate',     cfg.shakeDate !== undefined ? String(cfg.shakeDate) : '5');
+    initPluginFields(cfg);
     setVal('ghostEnabled',     cfg.ghostEnabled     !== undefined ? String(cfg.ghostEnabled)     : '1');
     setVal('ghostCompEnabled', cfg.ghostCompEnabled !== undefined ? String(cfg.ghostCompEnabled) : '1');
     setVal('cgmBoxEnabled',    cfg.cgmBoxEnabled    !== undefined ? String(cfg.cgmBoxEnabled)    : '1');
@@ -1052,6 +1084,7 @@ function save() {
     firstWeekday:  document.getElementById('firstWeekday').value,
     shake2nd:      document.getElementById('shake2nd').value,
     shakeDate:     document.getElementById('shakeDate').value,
+    pluginFields:  fieldSlots.map(function(s) { return s.picker ? s.picker.get() : ''; }),
     ghostEnabled:  parseInt(document.getElementById('ghostEnabled').value),
     ghostCompEnabled: parseInt(document.getElementById('ghostCompEnabled').value),
     cgmBoxEnabled: parseInt(document.getElementById('cgmBoxEnabled').value),
