@@ -53,6 +53,7 @@ var K = {
   CGM_AGE:         53, STEPS:          54, HR:              55,
   WEATHER_TEMP:    56, WEATHER_ICON:   57, BATT_PCT:        58,
   CGM_STATUS:      59, CGM_TS:         60, CGM_SGV:         61, CGM_SOURCE: 63, OMP_NEXT: 64, OMP_INTERVAL: 65,
+  PLUGIN_FIELDS:   66,
   REQUEST_BG:      62
 };
 
@@ -224,6 +225,25 @@ var cgm = require('./cgm')({
   }
 });
 
+// ── Plugin values in the complications: shared library pebble-cgm (js/fields.js) ──
+var fields = require('./fields')({
+  name: 'CasioCGM',
+  permissions: ['Location', 'Calendar', 'ReadMusic', 'ReadGlucose', 'ReadSleepStats', 'ReadHome', 'HomeRead'],
+  send: function(text) {
+    var msg = {};
+    msg[K.PLUGIN_FIELDS] = text;
+    sendMsg(msg, 'plugin values', null, 'fields');
+  }
+});
+
+function applyFields() {
+  var specs = config.pluginFields || [];
+  // Line order as in main.c: comp box (6), shake comp box (7), shake date area (7)
+  fields.set([[config.complication, 6], [config.shake2nd, 7], [config.shakeDate, 7]].map(function(s, i) {
+    return parseInt(s[0], 10) === s[1] ? { spec: specs[i], max: 5, lcd: true, freeDot: true } : null;
+  }));
+}
+
 // ── Fetch Weather (Open-Meteo, no API key) ───────────────────────────────
 function fetchWeather() {
   navigator.geolocation.getCurrentPosition(function(pos) {
@@ -268,6 +288,7 @@ function fetchWeather() {
 function scheduleFetch() {
   // CGM: kick off immediately; planNextBGFetch handles subsequent timing
   cgm.start();
+  applyFields();
 
   // Weather: refresh every 30 min (independent of CGM sync)
   fetchWeather();
@@ -321,9 +342,10 @@ Pebble.addEventListener('webviewclosed', function(e) {
 Pebble.addEventListener('showConfiguration', function() {
   // Config travels in the URL fragment: the token never reaches the server
   // ?v=<version>: a new app version never gets a cached (older) settings page
-  var baseUrl = 'https://sgitaize.github.io/casiocgm/config/?v=2.7.0';
+  var baseUrl = 'https://sgitaize.github.io/casiocgm/config/?v=2.9.0';
   var stored  = localStorage.getItem('casiocgm_config') || '{}';
-  var url     = baseUrl + '#config=' + encodeURIComponent(stored) + '&plugins=1';
+  var url     = baseUrl + '#config=' + encodeURIComponent(stored) + '&plugins=1' +
+                '&sources=' + encodeURIComponent(JSON.stringify(fields.catalogue()));
   Pebble.openURL(url);
 });
 
