@@ -342,7 +342,7 @@ Pebble.addEventListener('webviewclosed', function(e) {
 Pebble.addEventListener('showConfiguration', function() {
   // Config travels in the URL fragment: the token never reaches the server
   // ?v=<version>: a new app version never gets a cached (older) settings page
-  var baseUrl = 'https://sgitaize.github.io/casiocgm/config/?v=2.9.0';
+  var baseUrl = 'https://sgitaize.github.io/casiocgm/config/?v=2.9.1';
   var stored  = localStorage.getItem('casiocgm_config') || '{}';
   var url     = baseUrl + '#config=' + encodeURIComponent(stored) + '&plugins=1' +
                 '&sources=' + encodeURIComponent(JSON.stringify(fields.catalogue()));
