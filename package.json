@@ -1,7 +1,7 @@
 {
   "name": "casiocgm",
   "author": "simon",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "keywords": [
     "pebble-app"
   ],
@@ -13,7 +13,8 @@
     "sdkVersion": "3",
     "enableMultiJS": true,
     "targetPlatforms": [
-      "emery"
+      "emery",
+      "gabbro"
     ],
     "watchapp": {
       "watchface": true

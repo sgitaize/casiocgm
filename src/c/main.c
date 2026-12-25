@@ -320,13 +320,129 @@ static void draw_heart(GContext *ctx, GPoint c, int r, GColor col) {
   gpath_destroy(p);
 }
 
+#ifdef PBL_ROUND
+// ── Round 2 (gabbro, 260×260) ─────────────────────────────────────────────
+// Same face as on emery, fitted into the circle: the red ring and the white LCD
+// frame are both concentric with the display and cut flat at the top and bottom,
+// with softly rounded corners. Sections 5–9 of canvas_update_proc() are shared
+// with emery, only the anchors differ.
+#define R_C 130        // centre and radius of the display
+#define R_RING_T 31    // ring top (first row)
+#define R_RING_B 229   // ring bottom (first row below)
+
+static int32_t isqrt32(int32_t v) {
+  int32_t x = 0;
+  for (int32_t bit = 1 << 15; bit; bit >>= 1)
+    if ((x + bit) * (x + bit) <= v) x += bit;
+  return x;
+}
+
+// Half width (1/8 px) at vertical distance dy8 (1/8 px) from the centre of a circle
+// (radius rad) cut flat at distance cut, corners rounded with radius f.
+static int32_t round_half8(int rad, int cut, int f, int32_t dy8) {
+  int32_t ci = cut - f, ri = rad - f;                    // centre of the corner circle
+  if (dy8 * ri > ci * 8 * rad) {                         // beyond the tangent point
+    int32_t d = dy8 - ci * 8;
+    return isqrt32((ri * ri - ci * ci) * 64) + isqrt32(f * f * 64 - d * d);
+  }
+  return isqrt32(rad * rad * 64 - dy8 * dy8);
+}
+
+static GColor shade(GColor c, int num) {                 // c * num/8 on black
+  c.r = (c.r * num + 4) / 8; c.g = (c.g * num + 4) / 8; c.b = (c.b * num + 4) / 8;
+  return c;
+}
+
+// Outline of that shape, `w` px wide, with smoothed edges
+static void draw_round_band(GContext *ctx, int rad, int top, int bot, int f, int w,
+                            GColor col) {
+  for (int row = -top; row < bot; row++) {
+    int cut = row < 0 ? top : bot;
+    int32_t dy8 = row < 0 ? -(row * 8 + 4) : row * 8 + 4;
+    int32_t out = round_half8(rad, cut, f, dy8);
+    int32_t in = dy8 < (cut - w) * 8 ? round_half8(rad - w, cut - w, f - w, dy8) : 0;
+    int o = out / 8, i = (in + 7) / 8, y = R_C + row;
+    graphics_context_set_fill_color(ctx, col);
+    graphics_fill_rect(ctx, GRect(R_C - o, y, o - i, 1), 0, GCornerNone);
+    graphics_fill_rect(ctx, GRect(R_C + i, y, o - i, 1), 0, GCornerNone);
+    if (out % 8) {
+      graphics_context_set_fill_color(ctx, shade(col, out % 8));
+      graphics_fill_rect(ctx, GRect(R_C - o - 1, y, 1, 1), 0, GCornerNone);
+      graphics_fill_rect(ctx, GRect(R_C + o, y, 1, 1), 0, GCornerNone);
+    }
+    if (in % 8) {
+      graphics_context_set_fill_color(ctx, shade(col, 8 - in % 8));
+      graphics_fill_rect(ctx, GRect(R_C - i, y, 1, 1), 0, GCornerNone);
+      graphics_fill_rect(ctx, GRect(R_C + i - 1, y, 1, 1), 0, GCornerNone);
+    }
+  }
+}
+
+static void draw_round_case(GContext *ctx, GRect bounds, GColor col_ring) {
+  graphics_context_set_fill_color(ctx, GColorBlack);
+  graphics_fill_rect(ctx, bounds, 0, GCornerNone);
+  draw_round_band(ctx, R_C, R_C - R_RING_T, R_RING_B - R_C, 12, 4, col_ring);
+  draw_round_band(ctx, 116, 71, 60, 12, 2, GColorWhite);     // LCD frame
+}
+
+static int round_text_w(const char *s, GFont f) {
+  return graphics_text_layout_get_content_size(s, f, GRect(0, 0, 400, 20),
+             GTextOverflowModeFill, GTextAlignmentLeft).w;
+}
+
+// Label with a short last word ("2" of "ROUND 2") in Casio blue, starting at x
+static void round_model_label(GContext *ctx, const char *s, GFont f, int x, int y, GColor col) {
+  const char *sp = strrchr(s, ' ');
+  char prefix[32];
+  snprintf(prefix, sizeof(prefix), "%s", s);
+  bool split = sp && sp != s && sp[1] != '\0' && strlen(sp + 1) <= 2;
+  if (split) prefix[sp - s + 1] = '\0';   // keeps the space
+  graphics_context_set_text_color(ctx, col);
+  graphics_draw_text(ctx, prefix, f, GRect(x, y, 200, 16),
+                     GTextOverflowModeFill, GTextAlignmentLeft, NULL);
+  if (!split) return;
+  int w = round_text_w(s, f) - round_text_w(sp + 1, f);
+  graphics_context_set_text_color(ctx, GColorPictonBlue);
+  graphics_draw_text(ctx, sp + 1, f, GRect(x + w, y, 40, 16),
+                     GTextOverflowModeFill, GTextAlignmentLeft, NULL);
+}
+
+static void draw_round_labels(GContext *ctx, GFont f) {
+  // The settings page is shared with the Time 2, whose default label is "TIME 2"
+  const char *model = strcmp(s_label_tr, "TIME 2") == 0 ? "ROUND 2" : s_label_tr;
+  GColor col = color_from_int(s_color_label_top);
+  int w1 = round_text_w(s_label_tl, f), w2 = round_text_w(model, f);
+  const int gap = 12;
+  if (w1 + gap + w2 <= 122) {            // one row, like on emery
+    int x = 130 - (w1 + gap + w2) / 2;
+    graphics_context_set_text_color(ctx, col);
+    graphics_draw_text(ctx, s_label_tl, f, GRect(x, 12, w1 + 2, 16),
+                       GTextOverflowModeFill, GTextAlignmentLeft, NULL);
+    round_model_label(ctx, model, f, x + w1 + gap, 12, col);
+  } else {                               // long custom texts: two rows
+    round_model_label(ctx, model, f, 130 - w2 / 2, 2, col);
+    graphics_context_set_text_color(ctx, col);
+    graphics_draw_text(ctx, s_label_tl, f, GRect(68, 15, 124, 16),
+                       GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+  }
+  graphics_context_set_text_color(ctx, GColorYellow);
+  graphics_draw_text(ctx, s_label_bot, f, GRect(68, 230, 124, 16),
+                     GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+}
+#endif
+
 static void canvas_update_proc(Layer *layer, GContext *ctx) {
   GRect bounds = layer_get_bounds(layer);
   int W = bounds.size.w;
   int H = bounds.size.h;
 
+#ifdef PBL_ROUND
+#define PX(x) (x)       // small distances stay in emery pixels, see anchors below
+#define PY(y) (y)
+#else
 #define PX(x) ((x)*W/200)
 #define PY(y) ((y)*H/228)
+#endif
 
   // ── Colors ────────────────────────────────────────────────────────────
   GColor col_bg    = color_from_int(s_color_bg);
@@ -355,6 +471,15 @@ static void canvas_update_proc(Layer *layer, GContext *ctx) {
                   : fonts_get_system_font(FONT_KEY_LECO_20_BOLD_NUMBERS);
   GFont f_comp_g  = s_font_comp_reg ? s_font_comp_reg : f_comp;
 
+#ifdef PBL_ROUND
+  int y_btn = 38, y_in = 66, y_dr = 70, dr_h = 30, y_time = 102;
+  int y_info = 159, y_in_end = 175, y_lcd_end = 188, y_lcd = 61;
+  int y_cgs = 193, y_rs2 = 217;
+  int ix = 40, iw = 180;              // LCD panel
+  int btn_l = 48, btn_r = W - 48;     // arrow tips of LIGHT / UP / ENTER
+  int st_x = 46, st_w = 96, st_y1 = 189, st_y2 = 202;   // CGM status lines
+  int cloud_x = 126, heart_x = 150, down_r = W - 48;
+#else
   // ── Y anchors ─────────────────────────────────────────────────────────
   int y_rs1     = PY(16);    // red ring top
   int y_btn     = PY(20);    // button label zone
@@ -374,12 +499,21 @@ static void canvas_update_proc(Layer *layer, GContext *ctx) {
   int ring_s = PX(3);                 // thin red side rails
   int lx = PX(6),  lw = W - PX(12);   // LCD outer frame
   int ix = PX(10), iw = W - PX(20);   // white panel
+  int btn_l = PX(8), btn_r = W - PX(8);
+  int st_x = PX(10), st_w = PX(96), st_y1 = y_cgs - PY(3), st_y2 = y_cgs + PY(11);
+  int cloud_x = PX(100), heart_x = PX(122), down_r = W - PX(8);
+#endif
   int x_l = ix + PX(4);               // content left
   int x_r = ix + iw - PX(4);          // content right
   int comp_w = PX(96);                // "88888" @22 ≈ 90 px + padding
   int comp_x = x_r - comp_w;
   int date_w = comp_x - x_l - PX(4);  // "88-88" @16 ≈ 65 px
 
+#ifdef PBL_ROUND
+  (void)H;
+  draw_round_case(ctx, bounds, col_red);
+  draw_round_labels(ctx, f_tiny);
+#else
   // ── 1. Black case + red ring ──────────────────────────────────────────
   graphics_context_set_fill_color(ctx, GColorBlack);
   graphics_fill_rect(ctx, bounds, 0, GCornerNone);
@@ -422,12 +556,13 @@ static void canvas_update_proc(Layer *layer, GContext *ctx) {
                          GTextOverflowModeTrailingEllipsis, GTextAlignmentRight, NULL);
     }
   }
+#endif
 
   // ── 3. Button labels: ◄LIGHT · pebble · UP► / ENTER► ─────────────────
   {
     int bl_h  = y_lcd - y_btn;             // 23 px: two 11 px rows
     int row_h = bl_h / 2;
-    int edge_l = PX(8), edge_r = W - PX(8);
+    int edge_l = btn_l, edge_r = btn_r;
     int cy = y_btn + bl_h / 2;
     graphics_context_set_text_color(ctx, GColorWhite);
     draw_arrow(ctx, GPoint(edge_l, cy), 2, false, GColorWhite);
@@ -447,11 +582,13 @@ static void canvas_update_proc(Layer *layer, GContext *ctx) {
 
   // ── 4. LCD: white outer frame, white panel, weekday band ──────────────
   graphics_context_set_stroke_color(ctx, GColorWhite);
+#ifndef PBL_ROUND   // round: see draw_round_case()
   graphics_context_set_stroke_width(ctx, 3);
   graphics_draw_round_rect(ctx, GRect(lx, y_lcd, lw, y_lcd_end - y_lcd), PX(8));
+#endif
   graphics_context_set_stroke_width(ctx, 1);
   graphics_context_set_fill_color(ctx, col_bg);
-  graphics_fill_rect(ctx, GRect(ix, y_in, iw, y_in_end - y_in), PX(5), GCornersTop);
+  graphics_fill_rect(ctx, GRect(ix, y_in, iw, y_in_end - y_in), PX(5), PBL_IF_ROUND_ELSE(GCornersAll, GCornersTop));
   // optional tint behind the date + comp row
   graphics_context_set_fill_color(ctx, color_from_int(s_color_time2_bg));
   graphics_fill_rect(ctx, GRect(ix + PX(2), y_dr - PY(2), iw - PX(4), dr_h + PY(3)),
@@ -563,7 +700,7 @@ static void canvas_update_proc(Layer *layer, GContext *ctx) {
     bool pm = !clock_is_24h_style() && tnow->tm_hour >= 12;
     if (pm || s_ghost_enabled) {
       graphics_context_set_text_color(ctx, pm ? col_fg : col_ghost);
-      graphics_draw_text(ctx, "P", f_lbl, GRect(x_l, y_time - PY(3), PX(10), 11),
+      graphics_draw_text(ctx, "P", f_lbl, GRect(x_l, y_time - PBL_IF_ROUND_ELSE(6, PY(3)), PX(10), 11),
                          GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
     }
   }
@@ -654,33 +791,35 @@ static void canvas_update_proc(Layer *layer, GContext *ctx) {
       snprintf(l2, sizeof(l2), "%s  %d MIN", s_cgm_delta, age);
     }
     graphics_context_set_text_color(ctx, color_from_int(s_color_cgm_banner));
-    graphics_draw_text(ctx, l1, f_tiny, GRect(PX(10), y_cgs - PY(3), PX(96), 16),
+    graphics_draw_text(ctx, l1, f_tiny, GRect(st_x, st_y1, st_w, 16),
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
     // Small cloud: the shown value came from the Nightscout fallback, not the local app.
     if (s_cgm_source == 1 && s_cgm_sgv > 0) {
-      cgm_draw_cloud(ctx, GPoint(PX(100), y_cgs + PY(4)), color_from_int(s_color_cgm_banner));
+      cgm_draw_cloud(ctx, GPoint(cloud_x, y_cgs + PBL_IF_ROUND_ELSE(6, PY(4))), color_from_int(s_color_cgm_banner));
     }
     graphics_context_set_text_color(ctx, cgm_fresh ? color_from_int(s_color_cgm_info)
                                                    : color_from_int(s_color_cgm_banner));
-    graphics_draw_text(ctx, l2, f_tiny, GRect(PX(10), y_cgs + PY(11), PX(96), 16),
+    graphics_draw_text(ctx, l2, f_tiny, GRect(st_x, st_y2, st_w, 16),
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
 
-    GPoint hc = GPoint(PX(122), y_cgs + PY(13));
+    GPoint hc = GPoint(heart_x, y_cgs + PBL_IF_ROUND_ELSE(10, PY(13)));
     draw_heart(ctx, hc, PX(6), cgm_fresh ? GColorYellow : GColorDarkGray);
     draw_trend_arrow(ctx, cgm_fresh ? s_cgm_trend[0] : '-',
                      GRect(hc.x - PX(7), hc.y - PY(8), PX(14), PY(14)), GColorBlack);
 
     int cy = y_cgs + (y_rs2 - y_cgs) / 2;
     graphics_context_set_text_color(ctx, GColorWhite);
-    graphics_draw_text(ctx, "DOWN", f_lbl, GRect(W - PX(48), cy - 6, PX(33), 11),
+    graphics_draw_text(ctx, "DOWN", f_lbl, GRect(down_r - PX(40), cy - 6, PX(33), 11),
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentRight, NULL);
-    draw_arrow(ctx, GPoint(W - PX(8), cy + 1), 2, true, GColorWhite);
+    draw_arrow(ctx, GPoint(down_r, cy + 1), 2, true, GColorWhite);
   }
 
+#ifndef PBL_ROUND   // round: see draw_round_labels()
   // ── 11. Yellow banner (editable bottom label) ─────────────────────────
   graphics_context_set_text_color(ctx, GColorYellow);
   graphics_draw_text(ctx, s_label_bot, f_tiny, GRect(PX(4), y_ban + PY(2), W - PX(8), H - y_ban),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+#endif
 
 #undef PX
 #undef PY

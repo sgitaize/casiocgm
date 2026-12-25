@@ -81,7 +81,7 @@ All colors configurable via the web config page:
 | Top banner labels | `#FFFFFF` | CGM / TIME 2 text color |
 
 ### Platform
-Built exclusively for the **Pebble Time 2** (emery, 200×228 px) — DSEG14 Bold fonts, full-width time display, 22 px comp box.
+Built for the **Pebble Time 2** (emery, 200×228 px) and the **Pebble Round 2** (gabbro, 260×260 px, same face with a rounded ring; the default label `TIME 2` is shown as `ROUND 2`) — DSEG14 Bold fonts, full-width time display, 22 px comp box.
 
 ---
 
