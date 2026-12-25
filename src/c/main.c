@@ -1,5 +1,6 @@
 #include <pebble.h>
 #include "cgm.h"   // shared CGM logic (github.com/sgitaize/pebble-cgm)
+#include "fields.h"
 
 // ── Keys ─────────────────────────────────────────────────────────────────
 #define KEY_NS_URL          0
@@ -53,6 +54,7 @@
 #define KEY_CGM_SOURCE      63   // 0 = primary source, 1 = Nightscout fallback (cloud icon)
 #define KEY_OMP_NEXT        64   // openMinipump: next wake of the iPhone app (Unix s)
 #define KEY_OMP_INTERVAL    65   // openMinipump: wake interval (s), usually 300
+#define KEY_PLUGIN_FIELDS   66   // plugin values: line 1 = comp box, 2 = shake comp box, 3 = shake date
 
 // ── CGM status (mirrors Nightscout-supercgm) ─────────────────────────────
 
@@ -182,6 +184,7 @@ static void complication_str(int slot, char *buf, size_t len) {
       else                    snprintf(buf, len, "%02u-%02u", m, d);
       break;
     }
+    case 6: fields_text(0, buf, len); break;
     default: snprintf(buf, len, "-----");
   }
 }
@@ -190,7 +193,8 @@ static void complication_str(int slot, char *buf, size_t len) {
 // Slot numbering matches the config-page shake2nd / shakeDate selects:
 //   0 = CGM delta, 1 = steps, 2 = HR, 3 = battery %, 4 = weather temp, 6 = CGM value
 //   (5 = "None" – caller keeps primary, this is not invoked for slot 5)
-static void shake_str(int slot, char *buf, size_t len) {
+// `field`: line of the plugin values for slot 7 (1 = comp box, 2 = date area)
+static void shake_str(int slot, int field, char *buf, size_t len) {
   switch (slot) {
     case 0:
       if (s_cgm_delta[0]) snprintf(buf, len, "%s", s_cgm_delta);
@@ -201,6 +205,7 @@ static void shake_str(int slot, char *buf, size_t len) {
     case 3: snprintf(buf, len, "%d", s_batt_pct); break;
     case 4: snprintf(buf, len, "%d", s_weather_temp); break;
     case 6: complication_str(0, buf, len); break;
+    case 7: fields_text(field, buf, len); break;
     default: snprintf(buf, len, "-----"); break;
   }
 }
@@ -419,10 +424,18 @@ static void draw_round_labels(GContext *ctx, GFont f) {
     graphics_draw_text(ctx, s_label_tl, f, GRect(x, 12, w1 + 2, 16),
                        GTextOverflowModeFill, GTextAlignmentLeft, NULL);
     round_model_label(ctx, model, f, x + w1 + gap, 12, col);
-  } else {                               // long custom texts: two rows
-    round_model_label(ctx, model, f, 130 - w2 / 2, 2, col);
+  } else {                               // long custom texts: two rows, the shorter one on
+    bool model_top = w2 <= w1;           // top, where the display is only ~84 px wide
+    int ym = model_top ? 3 : 15, yl = model_top ? 15 : 3;
+    if (w2 <= (model_top ? 84 : 124)) {
+      round_model_label(ctx, model, f, 130 - w2 / 2, ym, col);
+    } else {
+      graphics_context_set_text_color(ctx, col);
+      graphics_draw_text(ctx, model, f, model_top ? GRect(88, ym, 84, 16) : GRect(68, ym, 124, 16),
+                         GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+    }
     graphics_context_set_text_color(ctx, col);
-    graphics_draw_text(ctx, s_label_tl, f, GRect(68, 15, 124, 16),
+    graphics_draw_text(ctx, s_label_tl, f, model_top ? GRect(68, yl, 124, 16) : GRect(88, yl, 84, 16),
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
   }
   graphics_context_set_text_color(ctx, GColorYellow);
@@ -606,7 +619,7 @@ static void canvas_update_proc(Layer *layer, GContext *ctx) {
     // Same 5-cell grid and ghost as the date: the value is right-aligned to the
     // measured width of the ghost cells (all DSEG cells are equally wide).
     char sstr[16];
-    shake_str(s_shake_date, sstr, sizeof(sstr));
+    shake_str(s_shake_date, 2, sstr, sizeof(sstr));
     GRect dr = GRect(x_l, y_dr + (dr_h - 16) / 2, date_w, 20);
     GSize gs = graphics_text_layout_get_content_size("88888", f_date, dr,
                                                      GTextOverflowModeFill, GTextAlignmentLeft);
@@ -630,7 +643,7 @@ static void canvas_update_proc(Layer *layer, GContext *ctx) {
     bool cgm_slot, cgm_valid;
     GColor creal;
     if (s_shake_active && s_shake_2nd != 5) {
-      shake_str(s_shake_2nd, cstr, sizeof(cstr));
+      shake_str(s_shake_2nd, 1, cstr, sizeof(cstr));
       cgm_slot = false; cgm_valid = false; creal = col_fg;
     } else {
       complication_str(s_complication, cstr, sizeof(cstr));
@@ -972,6 +985,7 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
   GI(KEY_CGM_SGV,s_cgm_sgv);
   GI(KEY_CGM_SOURCE,s_cgm_source);
   cgm_wake_handle_inbox(iter, KEY_OMP_NEXT, KEY_OMP_INTERVAL);
+  fields_handle_inbox(iter, KEY_PLUGIN_FIELDS);
   if ((t = dict_find(iter, KEY_CGM_TS))) {
     s_cgm_ts = (time_t)t->value->int32;
   } else if ((t = dict_find(iter, KEY_CGM_AGE))) {

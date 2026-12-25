@@ -1,1 +1,1 @@
-New: the free CGM plugin as data source – install "CGM" from the Pebble store and pick "CGM plugin" in the settings. Also works with Nightscout-compatible servers on your phone such as Juggluco or xDrip+ (127.0.0.1:17580). Fixed the glucose delta from Juggluco.
+Fix: with the CGM plugin the watch could stay at "OPEN APP" until the watch face was reloaded, for example after iPump-mini was gone for a while at night. Readings now come back by themselves. Please also update the CGM plugin to 1.0.6.

@@ -1,7 +1,7 @@
 {
   "name": "casiocgm",
   "author": "simon",
-  "version": "2.8.0",
+  "version": "2.10.0",
   "keywords": [
     "pebble-app"
   ],
@@ -43,14 +43,14 @@
           "type": "font",
           "name": "FONT_DSEG_DATE16",
           "file": "fonts/DSEG14Classic-Bold.ttf",
-          "characterRegex": "[0-9. +NOCBGLDAP-]",
+          "characterRegex": "[0-9A-Z:.%/ +-]",
           "size": 16
         },
         {
           "type": "font",
           "name": "FONT_DSEG_COMP22",
           "file": "fonts/DSEG14Classic-Bold.ttf",
-          "characterRegex": "[0-9. +NOCBGLDAP-]",
+          "characterRegex": "[0-9A-Z:.%/ +-]",
           "size": 22
         },
         {
@@ -112,7 +112,8 @@
       "REQUEST_BG",
       "CGM_SOURCE",
       "OMP_NEXT",
-      "OMP_INTERVAL"
+      "OMP_INTERVAL",
+      "PLUGIN_FIELDS"
     ],
     "usesPermissions": [
       {
@@ -127,6 +128,36 @@
       {
         "name": "Location",
         "reason": "For the weather at your location"
+      },
+      {
+        "name": "Calendar",
+        "reason": "To show appointments from calendar plugins in a complication",
+        "required": false
+      },
+      {
+        "name": "ReadMusic",
+        "reason": "To show the current track in a complication",
+        "required": false
+      },
+      {
+        "name": "ReadGlucose",
+        "reason": "To show glucose and loop values from the Pebblescout plugin",
+        "required": false
+      },
+      {
+        "name": "ReadSleepStats",
+        "reason": "To show sleep therapy values from the ResMed plugin in a complication",
+        "required": false
+      },
+      {
+        "name": "ReadHome",
+        "reason": "To show smart home values from the Hubitat plugin in a complication",
+        "required": false
+      },
+      {
+        "name": "HomeRead",
+        "reason": "To show smart home values from the Home Assistant Bridge plugin in a complication",
+        "required": false
       }
     ]
   }
