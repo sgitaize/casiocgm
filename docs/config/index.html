@@ -782,7 +782,12 @@ function drawPreview() {
   var canvas = document.getElementById('previewCanvas');
   if (!canvas) return;
   var ctx = canvas.getContext('2d');
-  var W = 200, H = 228;
+  var round = urlParam('round') === '1';     // Pebble Round 2 (gabbro)
+  var W = round ? 260 : 200, H = round ? 260 : 228;
+  if (canvas.width !== W) {
+    canvas.width = W; canvas.height = H;
+    canvas.style.borderRadius = round ? '50%' : '';
+  }
 
   // ── Read config ───────────────────────────────────────────
   function cv(id, def) {
@@ -871,6 +876,50 @@ function drawPreview() {
     ctx.fill();
   }
 
+  // Round: ring and LCD frame concentric with the display, cut flat at the top and bottom
+  function roundBand(rad, top, bottom, width, color) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, top, W, bottom - top); ctx.clip();
+    ctx.strokeStyle = color; ctx.lineWidth = width;
+    ctx.beginPath(); ctx.arc(130, 130, rad - width / 2, 0, Math.PI * 2); ctx.stroke();
+    [[top + width / 2], [bottom - width / 2]].forEach(function(l) {
+      var half = Math.sqrt(rad * rad - (l[0] - 130) * (l[0] - 130));
+      ctx.beginPath(); ctx.moveTo(130 - half, l[0]); ctx.lineTo(130 + half, l[0]); ctx.stroke();
+    });
+    ctx.restore();
+  }
+  // Emery and round share the LCD content; round moves it by (ox, oy)
+  var ox = 0, oy = 0;
+  var F13 = 'bold 13px sans-serif';
+
+  if (round) {
+    ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
+    roundBand(130, 31, 229, 4, colAccent);
+    roundBand(116, 59, 190, 2, '#FFFFFF');
+    var model = labelTR === 'TIME 2' ? 'ROUND 2' : labelTR, cut = model.lastIndexOf(' ');
+    ctx.font = F13;
+    var w1 = ctx.measureText(labelTL).width, w2 = ctx.measureText(model).width;
+    var oneRow = w1 + 12 + w2 <= 122;
+    // The browser's font is wider than the watch's: smaller for two rows
+    var FL = oneRow ? F13 : 'bold 10px sans-serif';
+    if (!oneRow) { ctx.font = FL; w1 = ctx.measureText(labelTL).width; w2 = ctx.measureText(model).width; }
+    var mx = oneRow ? 130 - (w1 + 12 + w2) / 2 + w1 + 12 : 130 - w2 / 2, modelTop = w2 <= w1;     // two rows: the shorter text on top
+    var my = oneRow ? 14 : modelTop ? 7 : 18;
+    if (oneRow) txt(labelTL, mx - 12 - w1, my, FL, colLabelTop);
+    else        txt(labelTL, 130, modelTop ? 18 : 7, FL, colLabelTop, 'center');
+    if (cut > 0 && model.length - cut - 1 <= 2) {
+      txt(model.slice(0, cut + 1), mx, my, FL, colLabelTop);
+      txt(model.slice(cut + 1), mx + ctx.measureText(model.slice(0, cut + 1)).width, my, FL, '#55AAFF');
+    } else {
+      txt(model, mx, my, FL, colLabelTop);
+    }
+    arrow(48, 49, false); txt('LIGHT', 54, 44, '9px sans-serif', '#FFFFFF');
+    txt('pebble', 130, 38, 'bold 17px sans-serif', '#FFFF00', 'center');
+    txt('UP', 205, 39, '9px sans-serif', '#FFFFFF', 'right'); arrow(212, 44, true);
+    txt('ENTER', 205, 50, '9px sans-serif', '#FFFFFF', 'right'); arrow(212, 55, true);
+    ox = 30; oy = 22;
+    ctx.fillStyle = colBg; roundRect(ctx, 40, 66, 180, 109, 5); ctx.fill();
+  } else {
   // 1. case + red ring
   ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = colAccent; roundRect(ctx, 0, 16, W, 187, 14); ctx.fill();
@@ -898,7 +947,10 @@ function drawPreview() {
   ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3;
   roundRect(ctx, 6, 43, W - 12, 121, 8); ctx.stroke();
   ctx.fillStyle = colBg; roundRect(ctx, 10, 46, W - 20, 105, 5); ctx.fill();
-  ctx.fillStyle = colTime2Bg; roundRect(ctx, 12, 47, W - 24, 29, 4); ctx.fill();
+  }
+  // From here on emery coordinates (200 px wide)
+  ctx.save(); ctx.translate(ox, oy);
+  ctx.fillStyle = colTime2Bg; roundRect(ctx, 12, 47, 176, 29, 4); ctx.fill();
 
   // 5. date, 6. comp box
   lcd('88888', dateStr, 14, 54, 16, 'left');
@@ -910,19 +962,21 @@ function drawPreview() {
   txt(compStr, compRight, 54, 'bold 22px ' + DS, cgmCol, 'right');
   if (cgmSlot) drawTrendArrow(ctx, cgmTrend, 169, 52, 14, 20, cgmCol);
 
+  if (round) ctx.translate(0, 2);
+
   // 7. time (+ seconds), "P"
   if (showSec) {
     lcd('88:88', timeStr, 14, 88, 38, 'left');
     lcd('88', pad2(now.getSeconds()), 186, 104, 22, 'right');
   } else {
-    lcd('88:88', timeStr, W / 2, 82, 48, 'center');
+    lcd('88:88', timeStr, 100, 82, 48, 'center');
   }
   if (ghostEnabled) txt('P', 14, 74, '9px sans-serif', colGhost);
 
   // 8. info strip
   var midX = 102;
   ctx.strokeStyle = colFg; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(12, 135.5); ctx.lineTo(W - 13, 135.5);
+  ctx.beginPath(); ctx.moveTo(12, 135.5); ctx.lineTo(187, 135.5);
   ctx.moveTo(midX + 0.5, 135); ctx.lineTo(midX + 0.5, 151); ctx.stroke();
   txt('BAT', 14, 139, '9px sans-serif', colFg);
   var lit = Math.round(battPct / 10);
@@ -941,17 +995,23 @@ function drawPreview() {
     txt(daysArr[i], wx + i * step + step / 2, 152, '9px sans-serif', '#FFFFFF', 'center');
   }
 
+  ctx.restore();
+
   // 10. CGM status · heart · DOWN
+  ctx.save();
+  if (round) ctx.translate(36, 26);
   txt('CGM ACTIVE', 10, 164, 'bold 13px sans-serif', colCgmBanner);
   txt(cgmDelta + '  ' + cgmAge + ' MIN', 10, 178, 'bold 13px sans-serif', colCgmInfo);
   ctx.fillStyle = '#FFFF00'; ctx.beginPath();
   ctx.arc(116, 176, 6, 0, Math.PI * 2); ctx.arc(128, 176, 6, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.moveTo(110, 178); ctx.lineTo(134, 178); ctx.lineTo(122, 191); ctx.fill();
   drawTrendArrow(ctx, cgmTrend, 115, 171, 14, 14, '#000000');
-  txt('DOWN', W - 15, 176, '9px sans-serif', '#FFFFFF', 'right'); arrow(W - 8, 181, true);
+  ctx.restore();
+  if (round) { txt('DOWN', 205, 200, '9px sans-serif', '#FFFFFF', 'right'); arrow(212, 205, true); }
+  else       { txt('DOWN', W - 15, 176, '9px sans-serif', '#FFFFFF', 'right'); arrow(W - 8, 181, true); }
 
   // 11. yellow banner
-  txt(labelBot, W / 2, 207, 'bold 13px sans-serif', '#FFFF00', 'center');
+  txt(labelBot, W / 2, round ? 232 : 207, F13, '#FFFF00', 'center');
 }
 
 // ── Load config from Pebble URL param ─────────────────────────────────────
@@ -1000,6 +1060,9 @@ function initPluginFields(cfg) {
 }
 
 function loadConfig() {
+  // Pebble Round 2: its own default for the model label, shown in the field and editable
+  var isRound = urlParam('round') === '1', model = document.getElementById('labelTopRight');
+  if (isRound) { model.value = 'ROUND 2'; model.placeholder = 'ROUND 2'; }
   var raw = urlParam('config');
   if (!raw) return;
   try {
@@ -1029,7 +1092,7 @@ function loadConfig() {
     if (cfg.bgManualIntervalMin) setVal('bgManualIntervalMin', cfg.bgManualIntervalMin);
     setVal('complication',  cfg.complication);
     setVal('labelTopLeft',  cfg.labelTopLeft);
-    setVal('labelTopRight', cfg.labelTopRight);
+    setVal('labelTopRight', isRound && (!cfg.labelTopRight || cfg.labelTopRight === 'TIME 2') ? 'ROUND 2' : cfg.labelTopRight);
     setVal('labelBottom',   cfg.labelBottom);
     setVal('dateFormat',    cfg.dateFormat);
     setVal('firstWeekday',  cfg.firstWeekday);
